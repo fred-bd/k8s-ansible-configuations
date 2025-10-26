@@ -1,0 +1,8 @@
+- hosts: cluster_workers
+  gather_facts: true
+
+  roles:
+    - k3s-common
+    - k3s-workers
+    - k3s-clean-common
+

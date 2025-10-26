@@ -1,0 +1,58 @@
+- debug: 
+    msg: 'ok: {{cert_param}}'
+
+
+- name: Create private keys (RSA, 4096 bits)
+  community.crypto.openssl_privatekey:
+    path: "{{cert_param.key_path}}"
+
+- name: Create CA certificate
+  when: cert_param.ca is defined
+  block:
+    - name: Create certificate signing request (CSR) for CA self-signed certificate
+      when: cert_param.ca is defined
+      community.crypto.openssl_csr_pipe:
+        privatekey_path: "{{cert_param.key_path}}"
+        common_name: "{{cert_param.common_name}}"
+        use_common_name_for_san: false  # since we do not specify SANs, don't use CN as a SAN
+        basic_constraints:
+          - 'CA:TRUE'
+        basic_constraints_critical: true
+        key_usage: "{{cert_param.extended_key_usage}}"
+        key_usage_critical: true
+      register: csr
+    - name: Create self-signed certificate from CSR
+      community.crypto.x509_certificate:
+        path: "{{cert_param.cert_path}}"
+        csr_content: "{{ csr.csr }}"
+        privatekey_path: "{{cert_param.key_path}}"
+        provider: selfsigned
+
+- name: Create certificate
+  when: cert_param.ca is not defined
+  block:
+    - name: Create certificate signing request (CSR) for new certificate
+      community.crypto.openssl_csr_pipe:
+        privatekey_path: "{{cert_param.key_path}}"
+        common_name: "{{cert_param.common_name}}"
+        organization_name: "{{cert_param.organization_name}}"
+        subject_alt_name: "{{cert_param.subject_alt_name}}"
+        extended_key_usage: "{{cert_param.extended_key_usage}}"
+      register: csr
+
+    - name: Sign certificate with our CA
+      community.crypto.x509_certificate_pipe:
+        csr_content: "{{ csr.csr }}"
+        provider: ownca
+        ownca_path: "{{cert_param.ca_path}}"
+        ownca_privatekey_path: "{{cert_param.ca_key_path}}"
+        ownca_not_after: +365d  # valid for one year
+        ownca_not_before: "-1d"  # valid since yesterday
+      register: certificate
+    
+    - name: Write certificate file on server_1
+      copy:
+        dest: "{{cert_param.cert_path}}"
+        content: "{{ certificate.certificate }}"
+      when: certificate is changed    
+

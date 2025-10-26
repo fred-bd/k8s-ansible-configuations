@@ -1,0 +1,40 @@
+# - name: create resolv.conf
+#   copy:
+#     content: |
+#       nameserver {{ ansible_ssh_host }}
+#       nameserver 8.8.8.8
+#       nameserver 1.1.1.1
+#     dest: /home/{{ ansible_user }}/resolv.conf
+#     owner: "{{ ansible_user }}"
+#     group: "{{ ansible_user }}"
+
+# - name: configure firewall
+#   shell: |
+#     ufw allow 6443/tcp #apiserver
+#     ufw allow from 10.42.0.0/16 to any #pods
+#     ufw allow from 10.43.0.0/16 to any #services
+
+- name: install k3s agent
+  shell: |
+    INSTALL_K3S_EXEC="agent \
+    --node-label {{ node_labels }} \
+    --node-taint {{ node_taints }} \
+    --server https://{{ hostvars['K3S_INFO']['k3s_server'] }}:{{ hostvars['K3S_INFO']['k3s_port'] }} \
+    --token {{ hostvars['K3S_INFO']['k3s_token'] }}" \
+    sh /tmp/install-k3s.sh
+
+# - name: install k3s agent
+#   shell: |
+#     INSTALL_K3S_EXEC="agent \
+#       --node-label {{ node_labels }} \
+#       --node-taint {{ node_taints }} \
+#       --resolv-conf /home/{{ ansible_user }}/resolv.conf" \
+#     K3S_URL=https://{{ hostvars['K3S_INFO']['k3s_server'] }}:{{ hostvars['K3S_INFO']['k3s_port'] }} \
+#     K3S_TOKEN={{ hostvars['K3S_INFO']['k3s_token'] }} \
+#     sh /tmp/install-k3s.sh
+
+# - name: remove resolv.conf
+#   file:
+#     path: /home/{{ ansible_user }}/resolv.conf
+#     state: absent
+

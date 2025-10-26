@@ -1,0 +1,43 @@
+- name: install k3s
+  shell: |
+    INSTALL_K3S_EXEC="server {{ k3s_args }} " \
+    K3S_KUBECONFIG_MODE="0644" \
+    sh /tmp/install-k3s.sh
+
+# INSTALL_K3S_EXEC="{{ k3s_args }} --tls-san {{ cluster_ip }} --flannel-external-ip {{ ansible_ssh_host}}" \
+
+- name: create .kube folder
+  file:
+    path: /home/{{ansible_user}}/.kube
+    state: directory
+    owner: "{{ansible_user}}"
+
+- name: changing k3s.yml owner
+  file:
+    path: /etc/rancher/k3s/k3s.yaml
+    owner: "{{ansible_user}}"
+
+- name: copy kubernetes config file
+  copy:
+    src: /etc/rancher/k3s/k3s.yaml
+    dest: /home/{{ansible_user}}/.kube/config
+    remote_src: "yes"
+    owner: "{{ansible_user}}"
+
+- name: Store locally kubernetes config file
+  fetch:
+    src: /home/{{ansible_user}}/.kube/config
+    dest: ../my-kubeconfig
+    flat: yes
+
+- name: Get server token
+  shell: |
+    cat /var/lib/rancher/k3s/server/token
+  register: k3s_token
+
+- name: register host facts
+  add_host:
+    name: "K3S_INFO"
+    k3s_token: "{{ k3s_token.stdout }}"
+    k3s_server: "{{ ansible_ssh_host }}"
+    k3s_port: "6443"

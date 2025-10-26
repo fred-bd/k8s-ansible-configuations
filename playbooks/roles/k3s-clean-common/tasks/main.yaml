@@ -1,0 +1,4 @@
+- name: Remove install script
+  file:
+    path: /tmp/install-k3s.sh
+    state: absent

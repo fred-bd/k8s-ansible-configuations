@@ -1,0 +1,47 @@
+- name: download k3s script
+  get_url:
+    url: https://get.k3s.io
+    dest: /tmp/install-k3s.sh
+    mode: u=rwx,g=x,o=x
+
+- name: write the main config file if WSL is detected
+  copy:
+    dest: /home/{{ ansible_user }}/.wslconfig
+    content: |
+      [wsl2]
+      networkingMode=mirrored
+      dnsTunneling=true
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+  when: ansible_facts.kernel.find("WSL") != -1
+
+- name: write batch file to FW issues
+  copy:
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    dest: /home/{{ ansible_user }}/config-fw.bat
+    content: |
+      powershell -c "netsh interface portproxy set v4tov4 listenport=6443 listenaddress=0.0.0.0 connectport=6443 connectaddress={{ ansible_ssh_host }}"
+      powershell -c "netsh advfirewall firewall add rule name=6443 dir=in action=allow protocol=TCP localport=6443"
+  when: ansible_facts.kernel.find("WSL") != -1
+
+# - name: install HA k3s dependencies
+#   apt:
+#     name: '{{packages}}'
+#     state: present
+#   vars:
+#     packages:
+#       - iptables
+#   when: ansible_facts.kernel.find("WSL") != -1
+
+# - name: Correct iptables
+#   community.general.alternatives:
+#     name: iptables
+#     path: /usr/sbin/iptables-legacy
+#   when: ansible_facts.kernel.find("WSL") != -1
+
+# - name: Correct ip6tables
+#   community.general.alternatives:
+#     name: ip6tables
+#     path: /usr/sbin/ip6tables-legacy
+#   when: ansible_facts.kernel.find("WSL") != -1

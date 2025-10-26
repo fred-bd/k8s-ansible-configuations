@@ -1,0 +1,84 @@
+- hosts: cluster
+  gather_facts: yes
+
+  vars:
+    docker_registry_root_dir: "/etc/docker/registry"
+    docker_registry_auth_dir: "{{docker_registry_root_dir}}/auth"
+    docker_registry_data_dir: "{{docker_registry_root_dir}}/data"
+    docker_registry_passord_file: "{{docker_registry_auth_dir}}/passwdfile"
+    docker_registry_config_file: "{{docker_registry_root_dir}}/config.yml"
+
+  tasks:
+    - name: testing docker registry credentials and address
+      fail:
+        msg: "Docker registry credentials were not defined! Define registry_adress, registry_user and registry_password variables on inventory file"
+      when: (registry_address is undefined) or (registry_user is undefined) or (registry_password is undefined)
+
+    - name: install docker-registry and its dependencies
+      apt:
+        name: "{{packages}}"
+        state: present
+      vars:
+        packages:
+          - apache2-utils
+          - docker-registry
+      
+    - name: create authorization folder
+      file:
+        path: "{{docker_registry_auth_dir}}"
+        state: directory
+     
+    - name: create data folder
+      file:
+        path: "{{docker_registry_data_dir}}"
+        state: directory
+        owner: docker-registry
+        mode: u=rwx,g=x,o=x
+
+    - name: generate the authorization file
+      shell: |
+        echo '{{registry_password}}' | htpasswd -Bci {{docker_registry_passord_file}} {{registry_user}}
+
+    - name: delete configuration file before copy
+      file:
+        path: "{{docker_registry_config_file}}"
+        state: absent
+
+    - name: write docker-registry configuration file
+      copy:
+        dest: "{{docker_registry_config_file}}"
+        content: |
+          version: 0.1
+          log:
+            fields:
+              systemd: registry
+          storage:
+            filesystem:
+              rootdirectory: {{docker_registry_data_dir}}
+            delete:
+              enabled: false
+          auth:
+            htpasswd:
+              realm: basic-realm
+              path: {{docker_registry_passord_file}}
+          http:
+            addr: {{registry_address}}:5000
+            headers: 
+              X-Content-Type-Options: [nosniff]
+
+    # - name: configure insecure hosts access
+    #   copy: 
+    #     dest: /etc/docker/daemon.json
+    #     content: |
+    #       {"insecure-registries" : ["{{registry_address}}:5000"]}
+              
+    # - name: restart docker service
+    #   systemd: 
+    #     name: docker
+    #     state: restarted
+
+    - name: start docker-registry service
+      systemd: 
+        name: docker-registry
+        state: restarted
+        enabled: yes

@@ -1,0 +1,2 @@
+node_labels: "node.kubernetes.io/role=worker"
+node_taints: "tenant=workload:NoSchedule"

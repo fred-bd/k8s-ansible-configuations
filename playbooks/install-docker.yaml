@@ -1,0 +1,104 @@
+- hosts: tools
+ 
+  tasks:
+  
+  - name: install docker dependencies
+    apt:
+      name: '{{packages}}'
+      state: present
+    vars:
+      packages:
+        - ca-certificates
+        - curl
+        - gnupg
+        - lsb-release
+        - acl
+        - net-tools
+
+  - name: add docker apt key
+    apt_key:
+      url: https://download.docker.com/linux/ubuntu/gpg
+      state: present
+
+  - name: get linux repository name
+    shell: echo "$(lsb_release -cs)"
+    register: lsb_result
+
+  - name: add docker apt repository
+    apt_repository:
+      repo: deb [arch=amd64] https://download.docker.com/linux/ubuntu {{lsb_result.stdout}} stable
+      state: present
+
+  - name: install docker
+    apt:
+      name: "{{packages}}"
+      state: latest
+      update_cache: yes
+      cache_valid_time: 86400 #One day
+    vars:
+      packages: 
+        - docker-ce 
+        - docker-ce-cli 
+        - containerd.io
+        - docker-compose-plugin
+        - docker-buildx-plugin
+
+  - name: configure security options
+    copy:
+      dest: /etc/docker/daemon.json
+      content: |
+        {
+          "hosts":[
+            "tcp://0.0.0.0:2379",
+            "unix:///var/run/docker.sock"
+          ],
+          "tls": true,
+          "tlscacert": "{{ca_cert}}",
+          "tlscert": "{{cert_server}}",
+          "tlskey": "{{cert_server_key}}",
+          "tlsverify": true
+        }
+
+  - name: Create a directory if it does not exist
+    file:
+      path: /etc/systemd/system/docker.service.d/
+      state: directory
+      mode: '0755'
+      
+  - name: disable dockerd flags
+    copy:
+      dest: /etc/systemd/system/docker.service.d/override.conf
+      content: |
+        # Disable flags to dockerd, all settings are done in /etc/docker/daemon.json
+        [Service]
+        ExecStart=
+        ExecStart=/usr/bin/dockerd        
+
+  - name: ensure group docker exists
+    group:
+      name: docker
+      state: present
+
+  - name: add current user to docker group 
+    user: 
+      name: '{{ansible_user}}'
+      groups: docker
+      append: yes
+
+  - name: start and enable containerd service
+    systemd: 
+      name: containerd
+      state: restarted   
+      enabled: yes 
+      daemon-reload: yes
+
+  - name: start and enable docker service
+    systemd: 
+      name: docker
+      state: restarted   
+      enabled: yes 
+
+  - name: give permissions on docker.sock
+    shell: |
+      setfacl -m "u:{{ansible_user}}:rw" /var/run/docker.sock
+

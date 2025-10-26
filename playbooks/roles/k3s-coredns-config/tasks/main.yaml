@@ -1,0 +1,25 @@
+- name: create custom-dns server file
+  copy:
+    dest: '/tmp/custom-server.yml'
+    content: |
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: coredns-custom
+        namespace: kube-system
+      data:
+        forward.override: |
+          forward . /etc/resolv.conf {
+            policy sequential
+          }
+        log.override: log
+
+- name: create coredns custom configmap
+  shell: |
+    kubectl apply -f /tmp/custom-server.yml && \
+    kubectl rollout restart deployment coredns -n kube-system
+
+- name: remove custom-dns server file
+  file:
+    path: /tmp/custom-server.yml
+    state: absent
